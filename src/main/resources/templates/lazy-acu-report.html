@@ -1,0 +1,901 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>lazy-acu-adjustment — {{LABEL}}</title>
+<style>
+:root {
+  --canvas: #f6f6f4;
+  --surface: #ffffff;
+  --surface-2: #fbfbf9;
+  --surface-sunk: #f1f1ee;
+  --ink-1: oklch(0.22 0.005 250);
+  --ink-2: oklch(0.42 0.006 250);
+  --ink-3: oklch(0.58 0.006 250);
+  --ink-4: oklch(0.72 0.005 250);
+  --ink-5: oklch(0.85 0.005 250);
+  --line: oklch(0.92 0.004 250);
+  --line-strong: oklch(0.86 0.005 250);
+  --line-faint: oklch(0.95 0.003 250);
+  --acc-blue:    oklch(0.55 0.13 245);
+  --acc-blue-50: oklch(0.55 0.13 245 / 0.08);
+  --acc-blue-30: oklch(0.55 0.13 245 / 0.18);
+  --acc-green:    oklch(0.55 0.13 155);
+  --acc-green-50: oklch(0.55 0.13 155 / 0.08);
+  --acc-green-30: oklch(0.55 0.13 155 / 0.18);
+  --acc-amber:    oklch(0.68 0.14 75);
+  --acc-amber-50: oklch(0.68 0.14 75 / 0.10);
+  --acc-amber-30: oklch(0.68 0.14 75 / 0.22);
+  --acc-red:    oklch(0.55 0.18 25);
+  --acc-red-50: oklch(0.55 0.18 25 / 0.08);
+  --acc-red-30: oklch(0.55 0.18 25 / 0.20);
+  --p-floor:   oklch(0.55 0.04 250);
+  --p-warmup:  oklch(0.55 0.13 245);
+  --p-drop:    oklch(0.55 0.10 195);
+  --p-settle:  oklch(0.55 0.08 290);
+  --p-restore: oklch(0.62 0.02 250);
+  --p-floor-bg:   oklch(0.55 0.04 250 / 0.06);
+  --p-warmup-bg:  oklch(0.55 0.13 245 / 0.07);
+  --p-drop-bg:    oklch(0.55 0.10 195 / 0.07);
+  --p-settle-bg:  oklch(0.55 0.08 290 / 0.06);
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "Inter", sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, "IBM Plex Mono", Menlo, Consolas, monospace;
+  --s-1: 4px;  --s-2: 8px;  --s-3: 12px; --s-4: 16px;
+  --s-5: 24px; --s-6: 32px; --s-7: 48px; --s-8: 64px;
+  --r-1: 4px; --r-2: 6px; --r-3: 8px; --r-4: 12px;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+html, body {
+  margin: 0; padding: 0;
+  background: var(--canvas);
+  color: var(--ink-1);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+.t-display { font-weight: 600; font-size: 22px; letter-spacing: -0.01em; color: var(--ink-1); margin: 0; }
+.t-title { font-weight: 600; font-size: 15px; letter-spacing: -0.005em; color: var(--ink-1); margin: 0; }
+.t-eyebrow { font-family: var(--font-mono); font-weight: 500; font-size: 10.5px;
+             letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-3); margin: 0; }
+.t-meta { font-size: 12px; color: var(--ink-3); }
+.t-mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.num { font-family: var(--font-mono); font-variant-numeric: tabular-nums;
+       font-weight: 500; color: var(--ink-1); }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-3); }
+.card-pad-sm { padding: var(--s-4); }
+.hstack { display: flex; align-items: center; }
+.vstack { display: flex; flex-direction: column; }
+.gap-1 { gap: var(--s-1); } .gap-2 { gap: var(--s-2); } .gap-3 { gap: var(--s-3); }
+.gap-4 { gap: var(--s-4); } .gap-5 { gap: var(--s-5); }
+.spread { justify-content: space-between; }
+.pill {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 2px 8px; border-radius: 999px;
+  font-family: var(--font-mono); font-size: 10.5px; font-weight: 500;
+  letter-spacing: 0.02em; border: 1px solid transparent; white-space: nowrap;
+}
+.pill .dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.pill-ok    { color: var(--acc-green); background: var(--acc-green-50); border-color: var(--acc-green-30); }
+.pill-warn  { color: var(--acc-amber); background: var(--acc-amber-50); border-color: var(--acc-amber-30); }
+.pill-err   { color: var(--acc-red);   background: var(--acc-red-50);   border-color: var(--acc-red-30); }
+.pill-info  { color: var(--acc-blue);  background: var(--acc-blue-50);  border-color: var(--acc-blue-30); }
+.pill-neutral { color: var(--ink-2); background: var(--surface-sunk); border-color: var(--line); }
+.tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
+.tbl th { text-align: left; font-weight: 500; color: var(--ink-3); font-size: 11px;
+          letter-spacing: 0.04em; text-transform: uppercase;
+          padding: var(--s-2) var(--s-3); border-bottom: 1px solid var(--line); }
+.tbl td { padding: var(--s-3); border-bottom: 1px solid var(--line-faint);
+          color: var(--ink-1); vertical-align: middle; }
+.tbl tr:last-child td { border-bottom: none; }
+.tbl tr:hover td { background: var(--surface-2); }
+.tbl .tnum { font-variant-numeric: tabular-nums; font-family: var(--font-mono); }
+.phase-chip { display: inline-flex; align-items: center; gap: 6px;
+              font-family: var(--font-mono); font-size: 11px; font-weight: 500; }
+.phase-chip .swatch { width: 8px; height: 8px; border-radius: 2px; }
+.phase-floor { color: var(--p-floor); } .phase-floor .swatch { background: var(--p-floor); }
+.phase-warmup { color: var(--p-warmup); } .phase-warmup .swatch { background: var(--p-warmup); }
+.phase-drop { color: var(--p-drop); } .phase-drop .swatch { background: var(--p-drop); }
+.phase-settle { color: var(--p-settle); } .phase-settle .swatch { background: var(--p-settle); }
+.phase-restore { color: var(--p-restore); } .phase-restore .swatch { background: var(--p-restore); }
+.page { max-width: 1320px; margin: 0 auto; padding: var(--s-6) var(--s-6) var(--s-8); }
+.btn {
+  background: var(--surface); border: 1px solid var(--line-strong);
+  border-radius: var(--r-2); padding: 6px 12px; font-size: 12px;
+  color: var(--ink-2); cursor: pointer; font-family: var(--font-sans); font-weight: 500;
+  display: inline-flex; align-items: center; gap: 8px;
+}
+.btn:hover { background: var(--surface-2); }
+.headline-grid {
+  display: grid; grid-template-columns: 2fr 1fr 1fr 1fr; gap: 0;
+  border: 1px solid var(--line); border-radius: var(--r-3);
+  background: var(--surface); overflow: hidden;
+}
+.headline-cell { padding: 20px 20px; border-right: 1px solid var(--line); position: relative; }
+.headline-cell:last-child { border-right: none; }
+.headline-cell.primary { padding: 20px 24px; }
+.headline-cell .accent-bar {
+  position: absolute; left: 0; top: 0; bottom: 0; width: 3px;
+}
+.headline-num { font-family: var(--font-mono); font-variant-numeric: tabular-nums;
+                font-weight: 500; line-height: 1.05; margin-top: 4px; }
+.headline-num.primary { font-size: 44px; letter-spacing: -0.03em; }
+.headline-num.regular { font-size: 28px; letter-spacing: -0.02em; }
+.section-head { display: flex; justify-content: space-between; align-items: flex-end;
+                margin-top: 28px; margin-bottom: 12px; }
+.collapse-btn {
+  width: 100%; padding: 14px 20px; border: none; background: transparent;
+  cursor: pointer; display: flex; justify-content: space-between; align-items: center;
+  font-family: var(--font-sans);
+}
+.collapse-btn .chev { transition: transform 0.15s; }
+.collapse-btn.open .chev { transform: rotate(90deg); }
+.meta-grid { padding: 20px; display: grid; grid-template-columns: repeat(2, 1fr);
+             gap: 8px 32px; border-top: 1px solid var(--line); }
+.meta-row { display: flex; justify-content: space-between;
+            border-bottom: 1px solid var(--line-faint); padding-bottom: 6px; }
+.legend-strip { display: flex; gap: 24px; flex-wrap: wrap;
+                margin-top: 8px; font-size: 11.5px; color: var(--ink-3); }
+.legend-strip .swatch-line { display: inline-block; width: 14px; height: 2px; vertical-align: middle; }
+.legend-strip .swatch-line-dashed { display: inline-block; width: 14px; height: 2px; vertical-align: middle; }
+.legend-strip .swatch-band {
+  display: inline-block; width: 14px; height: 8px; vertical-align: middle;
+  background: var(--acc-blue-50); border: 1px dashed var(--acc-blue-30);
+}
+.legend-strip .swatch-hatch {
+  display: inline-block; width: 14px; height: 8px; vertical-align: middle;
+  background-image: repeating-linear-gradient(45deg,
+    var(--acc-amber) 0 1px, transparent 1px 4px);
+  opacity: 0.7;
+}
+.legend-strip .swatch-dash {
+  display: inline-block; width: 0; height: 12px; vertical-align: middle;
+  border-left: 1px dashed var(--ink-4);
+}
+.tooltip {
+  position: absolute; width: 240px;
+  background: var(--surface); border: 1px solid var(--line-strong);
+  border-radius: var(--r-2); padding: 10px 12px;
+  box-shadow: 0 6px 20px oklch(0.4 0.01 250 / 0.10), 0 0 0 1px var(--line);
+  font-size: 11.5px; pointer-events: none; z-index: 5;
+}
+.tooltip-row { display: flex; justify-content: space-between; align-items: center; }
+.tooltip-row .lbl { color: var(--ink-3); font-size: 11px; }
+.tooltip-row .val { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: 11.5px; }
+@media print { body { background: white; } .page { padding: 0; max-width: none; } }
+</style>
+</head>
+<body>
+<div class="page">
+  <header id="page-header"></header>
+  <div id="headline-strip"></div>
+  <div id="acu-section"></div>
+  <div id="db-section"></div>
+  <div id="phase-section"></div>
+  <div id="meta-section" style="margin-top: 24px;"></div>
+  <div style="margin-top: 32px; font-size: 11px; color: var(--ink-4);" id="footer"></div>
+</div>
+
+<script type="application/json" id="run-data">{{RUN_DATA_JSON}}</script>
+<script>
+(function() {
+  const D = JSON.parse(document.getElementById('run-data').textContent);
+  const summary = D.summary;
+  const trajectory = D.trajectory || [];
+  const params = D.params || {};
+  const meta = D.meta || {};
+
+  const PHASE_META = {
+    LAZY_FLOOR:   { label: "FLOOR",   color: "var(--p-floor)",   bg: "var(--p-floor-bg)",   className: "phase-floor" },
+    LAZY_WARMUP:  { label: "WARMUP",  color: "var(--p-warmup)",  bg: "var(--p-warmup-bg)",  className: "phase-warmup" },
+    LAZY_DROP:    { label: "DROP",    color: "var(--p-drop)",    bg: "var(--p-drop-bg)",    className: "phase-drop" },
+    LAZY_SETTLE:  { label: "SETTLE",  color: "var(--p-settle)",  bg: "var(--p-settle-bg)",  className: "phase-settle" },
+    LAZY_RESTORE: { label: "RESTORE", color: "var(--p-restore)", bg: "transparent",         className: "phase-restore" },
+  };
+
+  // ---------- format helpers ----------
+  function fmtSec(s) {
+    if (s == null || isNaN(s)) return "—";
+    if (s < 60) return s + "s";
+    const m = Math.floor(s / 60);
+    const r = s % 60;
+    return r === 0 ? m + "m" : m + "m " + String(r).padStart(2, "0") + "s";
+  }
+  function fmtAcu(v) { return v == null ? "—" : (Math.round(v * 100) / 100).toFixed(2); }
+  function fmtNum(v, d) { d = d == null ? 0 : d; return v == null ? "—" : Number(v).toFixed(d); }
+  function fmtMb(mb) { return mb == null ? "—" : mb >= 1024 ? (mb/1024).toFixed(1) + " GB" : Math.round(mb) + " MB"; }
+  function esc(s) { return String(s == null ? "" : s).replace(/[<>&"]/g, c => ({"<":"&lt;",">":"&gt;","&":"&amp;",'"':"&quot;"})[c]); }
+
+  // ---------- niceTicks ----------
+  function niceTicks(min, max, count) {
+    count = count || 5;
+    const range = max - min;
+    if (range <= 0) return [min];
+    const rough = range / count;
+    const pow = Math.pow(10, Math.floor(Math.log10(rough)));
+    const norm = rough / pow;
+    let step = norm < 1.5 ? 1 * pow : norm < 3 ? 2 * pow : norm < 7 ? 5 * pow : 10 * pow;
+    const start = Math.ceil(min / step) * step;
+    const ticks = [];
+    for (let v = start; v <= max + step * 0.001; v += step) {
+      ticks.push(Math.round(v / step) * step);
+    }
+    return ticks;
+  }
+
+  // ---------- groupByPhase ----------
+  function groupByPhase(traj) {
+    const groups = [];
+    let cur = null;
+    for (const row of traj) {
+      if (!cur || cur.phase !== row.phase) {
+        cur = { phase: row.phase, start: row.elapsed_s, end: row.elapsed_s,
+                band_min: row.band_min, band_max: row.band_max, rows: [] };
+        groups.push(cur);
+      }
+      cur.end = row.elapsed_s;
+      cur.rows.push(row);
+    }
+    return groups;
+  }
+
+  function statusSegments(traj) {
+    const segs = [];
+    let cur = null;
+    for (const row of traj) {
+      if (row.cluster_status && row.cluster_status !== "available") {
+        if (!cur || cur.status !== row.cluster_status) {
+          cur = { status: row.cluster_status, start: row.elapsed_s, end: row.elapsed_s };
+          segs.push(cur);
+        } else {
+          cur.end = row.elapsed_s;
+        }
+      } else { cur = null; }
+    }
+    return segs;
+  }
+
+  // ============================================================
+  // Header
+  // ============================================================
+  function renderHeader() {
+    const failed = summary.phases.filter(p => p.phase !== "LAZY_RESTORE" && !p.converged);
+    const pillHtml = failed.length === 0
+      ? '<span class="pill pill-ok"><span class="dot"></span>ALL PHASES CONVERGED</span>'
+      : '<span class="pill pill-err"><span class="dot"></span>' + failed.length +
+        ' PHASE' + (failed.length > 1 ? 'S' : '') + ' TIMED OUT</span>';
+    const startedFmt = (meta.started_at || "").replace("T", " ").replace(/\..*Z$/, " UTC").replace("Z", " UTC");
+    document.getElementById('page-header').innerHTML = `
+      <div class="hstack spread" style="align-items: flex-start; margin-bottom: 28px;">
+        <div class="vstack gap-2">
+          <div class="hstack gap-3">
+            <div style="
+              width: 28px; height: 28px; border-radius: 6px;
+              background: linear-gradient(135deg, var(--acc-blue) 0%, var(--p-settle) 100%);
+              display: flex; align-items: center; justify-content: center;
+              color: white; font-family: var(--font-mono); font-weight: 600; font-size: 13px; letter-spacing: -0.04em;">L</div>
+            <span class="t-eyebrow">lazy-acu-adjustment · single run report</span>
+          </div>
+          <h1 class="t-display">${esc(D.label)}</h1>
+          <div class="hstack gap-4" style="color: var(--ink-3); font-size: 13px;">
+            <span class="t-mono" style="color: var(--ink-2);">${esc(D.cluster_id)}</span>
+            ${meta.region ? '<span style="color: var(--ink-5);">·</span><span class="t-mono">' + esc(meta.region) + '</span>' : ''}
+            ${meta.started_at ? '<span style="color: var(--ink-5);">·</span><span class="t-mono">' + esc(startedFmt) + '</span>' : ''}
+          </div>
+        </div>
+        <div class="hstack gap-2">
+          ${pillHtml}
+        </div>
+      </div>`;
+  }
+
+  // ============================================================
+  // Headline strip
+  // ============================================================
+  function renderHeadline() {
+    const phases = summary.phases;
+    const warmup = phases.find(p => p.phase === "LAZY_WARMUP");
+    const floor = phases.find(p => p.phase === "LAZY_FLOOR");
+    const drop = phases.find(p => p.phase === "LAZY_DROP");
+
+    // Settle drift: max abs deviation of acu_observed from range_min during settle.
+    const rangeMin = params.range_min != null ? params.range_min : (floor ? floor.band_min : 1);
+    const settleRows = trajectory.filter(r => r.phase === "LAZY_SETTLE" && r.acu_observed != null);
+    const drift = settleRows.length
+      ? Math.max(...settleRows.map(r => Math.abs(r.acu_observed - rangeMin))).toFixed(2)
+      : "0.00";
+
+    const accent = (ok, kind) => ok ? (kind === "primary" ? "var(--acc-green)" : "var(--ink-1)")
+                                     : "var(--acc-red)";
+    function cell(opts) {
+      const c = opts.accent === "ok" ? "var(--acc-green)"
+              : opts.accent === "err" ? "var(--acc-red)"
+              : "var(--ink-1)";
+      const primary = opts.primary;
+      const pillHtml = primary && opts.accent === "ok"
+        ? '<span class="pill pill-ok" style="font-size: 9.5px; padding: 1px 6px;"><span class="dot"></span>CONVERGED</span>'
+        : primary && opts.accent === "err"
+        ? '<span class="pill pill-err" style="font-size: 9.5px; padding: 1px 6px;"><span class="dot"></span>TIMED OUT</span>'
+        : '';
+      return `
+        <div class="headline-cell ${primary ? "primary" : ""}">
+          ${primary ? '<div class="accent-bar" style="background: ' + c + ';"></div>' : ''}
+          <div class="vstack gap-1">
+            <div class="hstack spread">
+              <span class="t-eyebrow">${esc(opts.label)}</span>
+              ${pillHtml}
+            </div>
+            <div class="num headline-num ${primary ? "primary" : "regular"}" style="color: ${c};">${esc(opts.value)}</div>
+            <div style="font-size: 11.5px; color: var(--ink-3); margin-top: 2px;">${esc(opts.sublabel)}</div>
+            ${opts.detail ? '<div style="font-size: 11px; color: var(--ink-3); margin-top: 8px; font-family: var(--font-mono); line-height: 1.45;">' + esc(opts.detail) + '</div>' : ''}
+          </div>
+        </div>`;
+    }
+
+    const warmedTarget = params.warmed != null ? params.warmed : (warmup ? warmup.band_min : "?");
+    const phaseTimeout = params.phase_timeout || "phase_timeout";
+    const settleDuration = params.settle_duration || "settle_duration";
+
+    const html = `
+      <div class="headline-grid" style="margin-bottom: 24px;">
+        ${cell({
+          label: "t_to_warmed", sublabel: "LAZY_WARMUP wall-clock",
+          value: warmup ? fmtSec(warmup.wall_clock_s) : "—",
+          accent: warmup && warmup.converged ? "ok" : "err",
+          primary: true,
+          detail: warmup
+            ? (warmup.converged
+                ? "1 ACU → " + warmedTarget + " ACU · converged within ±0.5"
+                : "did not converge within " + phaseTimeout)
+            : ""
+        })}
+        ${cell({
+          label: "t_to_floor", sublabel: "reach LAZY_FLOOR",
+          value: floor ? fmtSec(floor.wall_clock_s) : "—",
+          accent: floor && floor.converged ? "neutral" : "err"
+        })}
+        ${cell({
+          label: "t_to_drop", sublabel: "back to floor",
+          value: drop ? fmtSec(drop.wall_clock_s) : "—",
+          accent: drop && drop.converged ? "neutral" : "err"
+        })}
+        ${cell({
+          label: "settle_drift", sublabel: "±ACU over " + settleDuration,
+          value: "±" + drift,
+          accent: "neutral"
+        })}
+      </div>`;
+    document.getElementById('headline-strip').innerHTML = html;
+  }
+
+  // ============================================================
+  // Main ACU chart (SVG)
+  // ============================================================
+  const W = 1240, H = 380;
+  const M = { top: 28, right: 24, bottom: 56, left: 56 };
+  const innerW = W - M.left - M.right;
+  const innerH = H - M.top - M.bottom;
+
+  function renderAcuSection() {
+    if (trajectory.length === 0) {
+      document.getElementById('acu-section').innerHTML =
+        '<div class="section-head"><div class="vstack gap-1">' +
+        '<span class="t-eyebrow">ACU TRAJECTORY</span>' +
+        '<span class="t-title">No trajectory data</span></div></div>';
+      return;
+    }
+    document.getElementById('acu-section').innerHTML = `
+      <div class="section-head">
+        <div class="vstack gap-1">
+          <span class="t-eyebrow">ACU TRAJECTORY</span>
+          <span class="t-title">Observed ACU vs configured min / max</span>
+        </div>
+        <span class="t-meta t-mono">${esc(params.phase_timeout || "")} timeout · 3s poll</span>
+      </div>
+      <div class="card card-pad-sm" style="position: relative;">
+        <div id="acu-chart-host"></div>
+        <div class="legend-strip" style="padding-left: ${M.left}px; padding-right: ${M.right}px;">
+          <span class="hstack gap-2"><span class="swatch-line" style="background: var(--acc-blue);"></span><span>observed ACU</span></span>
+          <span class="hstack gap-2"><span class="swatch-line-dashed" style="background-image: linear-gradient(to right, var(--acc-red) 0 4px, transparent 4px 7px, var(--acc-red) 7px 11px, transparent 11px 14px);"></span><span>min ACU (configured)</span></span>
+          <span class="hstack gap-2"><span class="swatch-line-dashed" style="background-image: linear-gradient(to right, var(--acc-amber) 0 4px, transparent 4px 7px, var(--acc-amber) 7px 11px, transparent 11px 14px);"></span><span>max ACU (configured)</span></span>
+          <span class="hstack gap-2"><span class="swatch-hatch"></span><span>cluster modifying</span></span>
+          <span class="hstack gap-2"><span class="swatch-dash"></span><span>phase boundary</span></span>
+        </div>
+      </div>`;
+    drawAcuChart();
+  }
+
+  let yScaleG, xScaleG, xMaxG, yMaxG;
+
+  function drawAcuChart() {
+    const groups = groupByPhase(trajectory);
+    const xMax = trajectory[trajectory.length - 1].elapsed_s;
+    const xMin = 0;
+    let yMax = 0;
+    for (const r of trajectory) if (r.acu_observed != null) yMax = Math.max(yMax, r.acu_observed);
+    for (const g of groups) if (g.band_max < 50) yMax = Math.max(yMax, g.band_max);
+    yMax = Math.max(yMax, 6);
+    yMax = Math.ceil(yMax * 1.15);
+    const yMin = 0;
+
+    const xScale = v => M.left + ((v - xMin) / (xMax - xMin)) * innerW;
+    const yScale = v => M.top + innerH - ((v - yMin) / (yMax - yMin)) * innerH;
+
+    xScaleG = xScale; yScaleG = yScale; xMaxG = xMax; yMaxG = yMax;
+
+    const xTicks = niceTicks(xMin, xMax, 8);
+    const yTicks = niceTicks(yMin, yMax, 6);
+    const statusSegs = statusSegments(trajectory);
+
+    // Build line path with null gaps
+    let linePath = "";
+    let prev = null;
+    for (const r of trajectory) {
+      if (r.acu_observed == null) { prev = null; continue; }
+      const x = xScale(r.elapsed_s);
+      const y = yScale(r.acu_observed);
+      if (prev == null) linePath += "M " + x.toFixed(2) + " " + y.toFixed(2) + " ";
+      else linePath += "L " + prev.x.toFixed(2) + " " + y.toFixed(2) + " L " + x.toFixed(2) + " " + y.toFixed(2) + " ";
+      prev = { x, y };
+    }
+    // Closed area path for gradient fill
+    const baselineY = (M.top + innerH).toFixed(2);
+    const areaPath = linePath + " L " + xScale(xMax).toFixed(2) + " " + baselineY +
+                     " L " + xScale(xMin).toFixed(2) + " " + baselineY + " Z";
+
+    let svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none" ' +
+              'style="width: 100%; height: ' + H + 'px; display: block;" id="acu-svg">';
+
+    svg += `<defs>
+      <pattern id="modifying-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+        <line x1="0" y1="0" x2="0" y2="6" stroke="var(--acc-amber)" stroke-width="2.4" stroke-opacity="0.4" />
+      </pattern>
+      <linearGradient id="line-gradient" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="var(--acc-blue)" stop-opacity="0.25" />
+        <stop offset="100%" stop-color="var(--acc-blue)" stop-opacity="0" />
+      </linearGradient>
+    </defs>`;
+
+    // Phase backgrounds
+    for (const g of groups) {
+      if (g.phase === "LAZY_RESTORE") continue;
+      const meta = PHASE_META[g.phase];
+      svg += '<rect x="' + xScale(g.start) + '" y="' + M.top + '" width="' +
+             (xScale(g.end) - xScale(g.start)) + '" height="' + innerH + '" fill="' + meta.bg + '" />';
+    }
+
+    // Y gridlines
+    for (const t of yTicks) {
+      svg += '<line x1="' + M.left + '" x2="' + (W - M.right) + '" y1="' + yScale(t) +
+             '" y2="' + yScale(t) + '" stroke="var(--line-faint)" stroke-width="2" />';
+    }
+
+    // (Min/Max ACU lines are drawn LATER, after the observed-ACU line, so
+    // they remain visible when the observed value coincides with the band
+    // edge — see "Configured min/max series" below.)
+
+    // Status hatching segments (modifying)
+    for (const s of statusSegs) {
+      const w = Math.max(2, xScale(s.end + 3) - xScale(s.start));
+      svg += '<rect x="' + xScale(s.start) + '" y="' + (M.top + innerH - 18) + '" ' +
+             'width="' + w + '" height="14" fill="url(#modifying-hatch)" ' +
+             'stroke="var(--acc-amber)" stroke-opacity="0.4" stroke-width="1.6" rx="2" />';
+    }
+
+    // Phase boundary dashed lines
+    for (let i = 1; i < groups.length; i++) {
+      const x = xScale(groups[i].start);
+      svg += '<line x1="' + x + '" x2="' + x + '" y1="' + M.top + '" y2="' + (M.top + innerH) +
+             '" stroke="var(--ink-4)" stroke-width="2" stroke-dasharray="2 3" opacity="0.55" />';
+    }
+
+    // Axis baselines
+    svg += '<line x1="' + M.left + '" x2="' + (W - M.right) + '" y1="' + (M.top + innerH) +
+           '" y2="' + (M.top + innerH) + '" stroke="var(--line-strong)" stroke-width="2" />';
+    svg += '<line x1="' + M.left + '" x2="' + M.left + '" y1="' + M.top +
+           '" y2="' + (M.top + innerH) + '" stroke="var(--line-strong)" stroke-width="2" />';
+
+    // Y-axis ticks
+    for (const t of yTicks) {
+      svg += '<line x1="' + (M.left - 4) + '" x2="' + M.left + '" y1="' + yScale(t) +
+             '" y2="' + yScale(t) + '" stroke="var(--ink-4)" />';
+      svg += '<text x="' + (M.left - 8) + '" y="' + (yScale(t) + 3.5) + '" text-anchor="end" ' +
+             'font-size="11" font-family="var(--font-mono)" fill="var(--ink-3)">' + t + '</text>';
+    }
+    svg += '<text x="' + (M.left - 36) + '" y="' + (M.top - 10) + '" font-size="10.5" ' +
+           'fill="var(--ink-3)" font-family="var(--font-mono)" letter-spacing="0.04em">ACU</text>';
+
+    // X-axis ticks
+    for (const t of xTicks) {
+      svg += '<line x1="' + xScale(t) + '" x2="' + xScale(t) + '" y1="' + (M.top + innerH) +
+             '" y2="' + (M.top + innerH + 4) + '" stroke="var(--ink-4)" />';
+      svg += '<text x="' + xScale(t) + '" y="' + (M.top + innerH + 16) + '" text-anchor="middle" ' +
+             'font-size="11" font-family="var(--font-mono)" fill="var(--ink-3)">' + fmtSec(t) + '</text>';
+    }
+
+    // Phase labels at top + wall-clock at bottom
+    for (const g of groups) {
+      if (g.phase === "LAZY_RESTORE") continue;
+      const meta = PHASE_META[g.phase];
+      const cx = (xScale(g.start) + xScale(g.end)) / 2;
+      const wallSec = g.end - g.start;
+      svg += '<text x="' + cx + '" y="' + (M.top - 12) + '" text-anchor="middle" ' +
+             'font-size="10.5" font-family="var(--font-mono)" font-weight="600" ' +
+             'letter-spacing="0.06em" fill="' + meta.color + '">' + meta.label + '</text>';
+      svg += '<text x="' + cx + '" y="' + (M.top + innerH + 36) + '" text-anchor="middle" ' +
+             'font-size="10" font-family="var(--font-mono)" fill="var(--ink-3)">' + fmtSec(wallSec) + '</text>';
+    }
+
+    // Area fill + line
+    svg += '<path d="' + areaPath + '" fill="url(#line-gradient)" opacity="0.6" />';
+    svg += '<path d="' + linePath + '" fill="none" stroke="var(--acc-blue)" stroke-width="3.6" ' +
+           'stroke-linejoin="round" stroke-linecap="round" />';
+
+    // Configured min/max series — drawn ON TOP of the observed line so they
+    // stay visible when ACU pins to the band edge (very common: the floor
+    // pinned at min during LAZY_FLOOR makes the observed line and the min
+    // line overlap exactly). Min in red so it pops against the cool blue
+    // observed line; max in amber.
+    for (const g of groups) {
+      if (g.phase === "LAZY_RESTORE") continue;
+      const x0 = xScale(g.start);
+      const x1 = xScale(g.end);
+      const yMinPos = yScale(g.band_min);
+      svg += '<line x1="' + x0 + '" x2="' + x1 + '" y1="' + yMinPos + '" y2="' + yMinPos +
+             '" stroke="var(--acc-red)" stroke-width="2.8" stroke-dasharray="4 3" />';
+      if (g.band_max <= yMax) {
+        const yMaxPos = yScale(g.band_max);
+        svg += '<line x1="' + x0 + '" x2="' + x1 + '" y1="' + yMaxPos + '" y2="' + yMaxPos +
+               '" stroke="var(--acc-amber)" stroke-width="2.8" stroke-dasharray="4 3" />';
+      }
+    }
+
+    // Phase end markers
+    for (const g of groups) {
+      if (g.phase === "LAZY_RESTORE") continue;
+      const last = g.rows[g.rows.length - 1];
+      if (!last || last.acu_observed == null) continue;
+      svg += '<circle cx="' + xScale(last.elapsed_s) + '" cy="' + yScale(last.acu_observed) +
+             '" r="3.2" fill="var(--surface)" stroke="var(--acc-blue)" stroke-width="3.2" />';
+    }
+
+    // Hover overlay group (initially empty)
+    svg += '<g id="acu-hover-group"></g>';
+
+    // Mouse capture rect
+    svg += '<rect id="acu-capture" x="' + M.left + '" y="' + M.top + '" width="' + innerW +
+           '" height="' + innerH + '" fill="transparent" />';
+
+    svg += '</svg>';
+    document.getElementById('acu-chart-host').innerHTML = svg;
+
+    // Wire hover
+    const hostDiv = document.getElementById('acu-chart-host');
+    const svgEl = document.getElementById('acu-svg');
+    let tooltipEl = null;
+    function ensureTooltip() {
+      if (!tooltipEl) {
+        tooltipEl = document.createElement('div');
+        tooltipEl.className = 'tooltip';
+        tooltipEl.style.display = 'none';
+        hostDiv.appendChild(tooltipEl);
+      }
+      return tooltipEl;
+    }
+
+    function findClosest(elapsed) {
+      let best = null, bestDist = Infinity;
+      for (const r of trajectory) {
+        const d = Math.abs(r.elapsed_s - elapsed);
+        if (d < bestDist) { bestDist = d; best = r; }
+      }
+      return best;
+    }
+
+    svgEl.addEventListener('mousemove', e => {
+      const pt = svgEl.createSVGPoint();
+      pt.x = e.clientX; pt.y = e.clientY;
+      const local = pt.matrixTransform(svgEl.getScreenCTM().inverse());
+      const elapsed = ((local.x - M.left) / innerW) * (xMax - xMin) + xMin;
+      if (elapsed < xMin || elapsed > xMax) {
+        document.getElementById('acu-hover-group').innerHTML = '';
+        ensureTooltip().style.display = 'none';
+        notifyHoverListeners(null);
+        return;
+      }
+      const row = findClosest(elapsed);
+      if (!row) return;
+      // Crosshair
+      let g = '<line x1="' + xScale(row.elapsed_s) + '" x2="' + xScale(row.elapsed_s) + '" y1="' + M.top +
+              '" y2="' + (M.top + innerH) + '" stroke="var(--ink-2)" stroke-width="2" stroke-dasharray="2 2" opacity="0.6" />';
+      if (row.acu_observed != null) {
+        g += '<circle cx="' + xScale(row.elapsed_s) + '" cy="' + yScale(row.acu_observed) +
+             '" r="4" fill="var(--acc-blue)" stroke="var(--surface)" stroke-width="4" />';
+      }
+      document.getElementById('acu-hover-group').innerHTML = g;
+      // Tooltip
+      const t = ensureTooltip();
+      const rect = svgEl.getBoundingClientRect();
+      const ratioX = xScale(row.elapsed_s) / W;
+      const ratioY = (row.acu_observed != null ? yScale(row.acu_observed) : 60) / H;
+      const left = ratioX * rect.width;
+      const top = ratioY * rect.height;
+      const flipX = ratioX > 0.7;
+      t.style.left = (flipX ? left - 240 - 12 : left + 12) + 'px';
+      t.style.top = Math.max(8, top - 30) + 'px';
+      t.style.display = 'block';
+      const meta = PHASE_META[row.phase] || PHASE_META.LAZY_FLOOR;
+      let html = '<div class="hstack spread" style="margin-bottom: 6px;">' +
+                 '<span class="phase-chip ' + meta.className + '"><span class="swatch"></span>' + meta.label + '</span>' +
+                 '<span class="t-mono" style="color: var(--ink-3);">' + fmtSec(row.elapsed_s) + '</span></div>';
+      html += '<div class="vstack gap-1">';
+      html += tipRow("ACU observed", fmtAcu(row.acu_observed), { bold: true });
+      html += tipRow("Band", "[" + row.band_min + ", " + row.band_max + "]");
+      html += tipRow("Status", row.cluster_status || "—",
+                     { accent: row.cluster_status === "modifying" ? "var(--acc-amber)" : null });
+      if (row.db_cpu_pct != null || row.db_conn != null || row.db_freeable_memory_mb != null || row.db_load != null) {
+        html += '<div style="height: 6px;"></div>';
+        if (row.db_cpu_pct != null) html += tipRow("CPU", fmtNum(row.db_cpu_pct, 1) + "%", { muted: true });
+        if (row.db_conn != null) html += tipRow("Connections", fmtNum(row.db_conn, 0), { muted: true });
+        if (row.db_freeable_memory_mb != null) html += tipRow("Mem free", fmtMb(row.db_freeable_memory_mb), { muted: true });
+        if (row.db_load != null) html += tipRow("DB load", fmtNum(row.db_load, 2), { muted: true });
+      }
+      html += '</div>';
+      t.innerHTML = html;
+      notifyHoverListeners(row);
+    });
+    svgEl.addEventListener('mouseleave', () => {
+      document.getElementById('acu-hover-group').innerHTML = '';
+      ensureTooltip().style.display = 'none';
+      notifyHoverListeners(null);
+    });
+  }
+
+  function tipRow(label, value, opts) {
+    opts = opts || {};
+    const color = opts.accent || (opts.muted ? "var(--ink-2)" : "var(--ink-1)");
+    const weight = opts.bold ? 600 : 400;
+    return '<div class="tooltip-row"><span class="lbl">' + esc(label) + '</span>' +
+           '<span class="val" style="color: ' + color + '; font-weight: ' + weight + ';">' + esc(value) + '</span></div>';
+  }
+
+  // ============================================================
+  // DB metric grid (mini charts)
+  // ============================================================
+  const hoverListeners = [];
+  function notifyHoverListeners(row) { for (const fn of hoverListeners) fn(row); }
+
+  function renderDbSection() {
+    const piEnabled = meta.pi_enabled;
+    const hint = piEnabled === false
+      ? '<span class="t-meta t-mono">Performance Insights · disabled</span>'
+      : '<span class="t-meta t-mono">CloudWatch · 60s granularity</span>';
+    document.getElementById('db-section').innerHTML = `
+      <div class="section-head">
+        <div class="vstack gap-1">
+          <span class="t-eyebrow">DB-SIDE METRICS</span>
+          <span class="t-title">CloudWatch + Performance Insights</span>
+        </div>
+        ${hint}
+      </div>
+      <div id="db-grid" style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px;"></div>`;
+
+    const metrics = [
+      { field: "db_cpu_pct",            label: "CPU UTILIZATION",     color: "var(--acc-blue)",  fmt: v => v == null ? "—" : fmtNum(v, 1) + "%" },
+      { field: "db_conn",               label: "DB CONNECTIONS",      color: "var(--p-settle)",  fmt: v => v == null ? "—" : Math.round(v) },
+      { field: "db_freeable_memory_mb", label: "FREEABLE MEMORY",     color: "var(--p-drop)",    fmt: v => fmtMb(v) },
+      { field: "db_load",               label: "DB LOAD (PI · AAS)",  color: "var(--acc-amber)", fmt: v => v == null ? "—" : fmtNum(v, 2) },
+      { field: "commit_latency_ms",     label: "COMMIT LATENCY",      color: "var(--acc-red)",   fmt: v => v == null ? "—" : fmtNum(v, 1) + " ms" },
+    ];
+    const grid = document.getElementById('db-grid');
+    for (const m of metrics) {
+      const card = document.createElement('div');
+      card.className = 'card card-pad-sm';
+      card.style.minWidth = '0';
+      grid.appendChild(card);
+      drawMini(card, m);
+    }
+  }
+
+  function drawMini(card, m) {
+    const W = 600, H = 110;
+    const M = { top: 18, right: 12, bottom: 18, left: 38 };
+    const innerW = W - M.left - M.right;
+    const innerH = H - M.top - M.bottom;
+    const xMax = trajectory[trajectory.length - 1].elapsed_s;
+    const xMin = 0;
+    const values = trajectory.map(r => r[m.field]).filter(v => v != null);
+    let yMin = values.length ? Math.min.apply(null, values) : 0;
+    let yMax = values.length ? Math.max.apply(null, values) : 1;
+    if (yMin === yMax) yMax = yMin + 1;
+    const pad = (yMax - yMin) * 0.12;
+    yMax += pad;
+    yMin = Math.max(0, yMin - pad);
+
+    const xScale = v => M.left + ((v - xMin) / (xMax - xMin)) * innerW;
+    const yScale = v => M.top + innerH - ((v - yMin) / (yMax - yMin)) * innerH;
+    const groups = groupByPhase(trajectory);
+
+    let linePath = "";
+    let prev = false;
+    for (const r of trajectory) {
+      if (r[m.field] == null) { prev = false; continue; }
+      const x = xScale(r.elapsed_s);
+      const y = yScale(r[m.field]);
+      linePath += (prev ? "L " : "M ") + x.toFixed(2) + " " + y.toFixed(2) + " ";
+      prev = true;
+    }
+
+    const yTicks = niceTicks(yMin, yMax, 3);
+    const lastVal = trajectory[trajectory.length - 1][m.field];
+
+    const valHtml = '<span class="t-mono" id="mini-val-' + m.field + '" style="font-size: 12px; color: var(--ink-1); font-weight: 500;">' +
+                    esc(m.fmt(lastVal)) + '</span>';
+    const headerHtml = '<div class="hstack spread" style="margin-bottom: 4px;">' +
+                       '<span class="t-eyebrow">' + esc(m.label) + '</span>' + valHtml + '</div>';
+
+    let svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none" ' +
+              'style="width: 100%; height: ' + H + 'px; display: block;" id="mini-svg-' + m.field + '">';
+    for (const g of groups) {
+      if (g.phase === "LAZY_RESTORE") continue;
+      const meta = PHASE_META[g.phase];
+      svg += '<rect x="' + xScale(g.start) + '" y="' + M.top + '" width="' +
+             (xScale(g.end) - xScale(g.start)) + '" height="' + innerH + '" fill="' + meta.bg + '" />';
+    }
+    svg += '<line x1="' + M.left + '" x2="' + (W - M.right) + '" y1="' + (M.top + innerH) +
+           '" y2="' + (M.top + innerH) + '" stroke="var(--line)" stroke-width="1" />';
+    if (yTicks.length) {
+      const a = yTicks[0], b = yTicks[yTicks.length - 1];
+      [a, b].forEach(t => {
+        svg += '<text x="' + (M.left - 5) + '" y="' + (yScale(t) + 3) + '" text-anchor="end" ' +
+               'font-size="9" font-family="var(--font-mono)" fill="var(--ink-4)">' +
+               esc(String(m.fmt(t)).split(" ")[0]) + '</text>';
+      });
+    }
+    svg += '<path d="' + linePath + '" fill="none" stroke="' + m.color +
+           '" stroke-width="1.6" stroke-linejoin="round" />';
+    svg += '<g id="mini-hover-' + m.field + '"></g>';
+    svg += '</svg>';
+    card.innerHTML = headerHtml + svg;
+
+    // Hook into shared hover state
+    hoverListeners.push(row => {
+      const valEl = document.getElementById('mini-val-' + m.field);
+      const hovEl = document.getElementById('mini-hover-' + m.field);
+      if (!row) {
+        if (valEl) valEl.textContent = m.fmt(lastVal);
+        if (hovEl) hovEl.innerHTML = '';
+        return;
+      }
+      const v = row[m.field];
+      if (valEl) valEl.textContent = m.fmt(v);
+      if (hovEl) {
+        let g = '<line x1="' + xScale(row.elapsed_s) + '" x2="' + xScale(row.elapsed_s) +
+                '" y1="' + M.top + '" y2="' + (M.top + innerH) +
+                '" stroke="var(--ink-3)" stroke-width="1" stroke-dasharray="2 2" opacity="0.5" />';
+        if (v != null) {
+          g += '<circle cx="' + xScale(row.elapsed_s) + '" cy="' + yScale(v) +
+               '" r="3" fill="' + m.color + '" stroke="var(--surface)" stroke-width="1.5" />';
+        }
+        hovEl.innerHTML = g;
+      }
+    });
+  }
+
+  // ============================================================
+  // Phase table
+  // ============================================================
+  function renderPhaseTable() {
+    let rows = '';
+    for (const p of summary.phases) {
+      const meta = PHASE_META[p.phase] || PHASE_META.LAZY_FLOOR;
+      const isWarmup = p.phase === "LAZY_WARMUP";
+      const target = (p.phase === "LAZY_FLOOR" || p.phase === "LAZY_DROP" || p.phase === "LAZY_SETTLE")
+                     ? p.band_min
+                     : p.phase === "LAZY_WARMUP" ? p.band_min : "—";
+      const wall = p.phase === "LAZY_RESTORE" ? "—" : fmtSec(p.wall_clock_s);
+      const finalAcu = p.final_acu == null ? "—" : fmtAcu(p.final_acu);
+      const status = p.phase === "LAZY_RESTORE"
+        ? '<span class="pill pill-neutral"><span class="dot"></span>RESTORED</span>'
+        : p.converged
+          ? '<span class="pill pill-ok"><span class="dot"></span>CONVERGED</span>'
+          : '<span class="pill pill-err"><span class="dot"></span>NOT CONVERGED</span>';
+      rows += '<tr' + (isWarmup ? ' style="background: var(--p-warmup-bg);"' : '') + '>' +
+              '<td style="padding-left: 20px;"><span class="phase-chip ' + meta.className +
+              '"><span class="swatch"></span><span style="font-weight: ' + (isWarmup ? 600 : 500) + ';">' +
+              meta.label + '</span></span></td>' +
+              '<td class="tnum">[' + p.band_min + ', ' + p.band_max + ']</td>' +
+              '<td class="tnum">' + target + '</td>' +
+              '<td class="tnum"' + (isWarmup ? ' style="font-weight: 600;"' : '') + '>' + wall + '</td>' +
+              '<td class="tnum">' + finalAcu + '</td>' +
+              '<td style="padding-right: 20px;">' + status + '</td></tr>';
+    }
+    document.getElementById('phase-section').innerHTML = `
+      <div class="section-head">
+        <div class="vstack gap-1">
+          <span class="t-eyebrow">PHASE BREAKDOWN</span>
+          <span class="t-title">Detailed phase results</span>
+        </div>
+        <span class="t-meta">target ±0.5 ACU · poll cadence 3s</span>
+      </div>
+      <div class="card" style="overflow: hidden;">
+        <table class="tbl">
+          <thead><tr>
+            <th style="padding-left: 20px; width: 20%;">Phase</th>
+            <th>Band</th><th>Target</th><th>Wall-clock</th><th>Final ACU</th>
+            <th style="padding-right: 20px;">Status</th>
+          </tr></thead>
+          <tbody>${rows}</tbody>
+        </table>
+      </div>`;
+  }
+
+  // ============================================================
+  // Run metadata (collapsible)
+  // ============================================================
+  function renderMeta() {
+    const rows = [
+      ["cluster_id", D.cluster_id],
+      ["region", meta.region || "—"],
+      ["original_band", "[" + summary.original_band.min + ", " + summary.original_band.max + "]"],
+      ["acu_range_min", params.range_min],
+      ["acu_range_max", params.range_max],
+      ["acu_warmed", params.warmed],
+      ["acu_drop_max", params.drop_max],
+      ["phase_timeout", params.phase_timeout],
+      ["settle_duration", params.settle_duration],
+      ["pi_enabled", String(meta.pi_enabled)],
+      ["host", meta.host || "—"],
+      ["image_tag", meta.image_tag || "—"],
+      ["started_at", meta.started_at || "—"],
+      ["finished_at", meta.finished_at || "—"],
+    ];
+    let body = '';
+    for (const [k, v] of rows) {
+      body += '<div class="meta-row"><span style="color: var(--ink-3); font-size: 12px;">' + esc(k) +
+              '</span><span class="t-mono" style="font-size: 12px; color: var(--ink-1);">' +
+              esc(v == null ? "—" : v) + '</span></div>';
+    }
+    const wrap = document.createElement('div');
+    wrap.className = 'card';
+    wrap.innerHTML = `
+      <button class="collapse-btn" id="meta-toggle">
+        <div class="hstack gap-3">
+          <svg class="chev" width="10" height="10" viewBox="0 0 10 10">
+            <path d="M3 1 L7 5 L3 9" stroke="var(--ink-3)" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          <span class="t-title" style="font-size: 13px;">Run metadata &amp; raw parameters</span>
+        </div>
+        <span class="t-meta">${rows.length} fields</span>
+      </button>
+      <div class="meta-grid" id="meta-grid" style="display: none;">${body}</div>`;
+    document.getElementById('meta-section').appendChild(wrap);
+    const btn = document.getElementById('meta-toggle');
+    const grid = document.getElementById('meta-grid');
+    btn.addEventListener('click', () => {
+      const isOpen = btn.classList.toggle('open');
+      grid.style.display = isOpen ? 'grid' : 'none';
+    });
+  }
+
+  function renderFooter() {
+    const parts = [];
+    if (meta.image_tag) parts.push(esc(meta.image_tag));
+    if (meta.finished_at) parts.push("generated " + esc(meta.finished_at.replace("T", " ").replace("Z", " UTC")));
+    document.getElementById('footer').innerHTML = parts.join(" · ");
+  }
+
+  // ---------- mount ----------
+  renderHeader();
+  renderHeadline();
+  renderAcuSection();
+  renderDbSection();
+  renderPhaseTable();
+  renderMeta();
+  renderFooter();
+})();
+</script>
+</body>
+</html>

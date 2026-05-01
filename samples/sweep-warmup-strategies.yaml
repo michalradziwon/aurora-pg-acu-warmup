@@ -1,0 +1,18 @@
+# Example sweep: vary the warmup ramp shape (initial sessions × multiplier)
+# while keeping the cluster band, query, and step duration fixed.
+#
+# Cartesian product: 2 × 2 = 4 runs. Each run produces its own subdirectory,
+# and the sweep emits a single compare HTML across all four.
+
+base:
+  acu-min: 0.5
+  acu-max: 16
+  sql-file: samples/cpu-bound.sql
+  warmup-step-duration: 30s
+  warmup-max-sessions: 64
+
+matrix:
+  warmup-initial-sessions: [1, 4]
+  warmup-multiplier: [2, 4]
+
+cooldown-between-runs: 60s

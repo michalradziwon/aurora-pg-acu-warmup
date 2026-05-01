@@ -1,0 +1,757 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>lazy-acu-adjustment · sweep — {{LABEL}}</title>
+<style>
+:root {
+  --canvas: #f6f6f4; --surface: #ffffff; --surface-2: #fbfbf9; --surface-sunk: #f1f1ee;
+  --ink-1: oklch(0.22 0.005 250); --ink-2: oklch(0.42 0.006 250);
+  --ink-3: oklch(0.58 0.006 250); --ink-4: oklch(0.72 0.005 250); --ink-5: oklch(0.85 0.005 250);
+  --line: oklch(0.92 0.004 250); --line-strong: oklch(0.86 0.005 250); --line-faint: oklch(0.95 0.003 250);
+  --acc-blue:    oklch(0.55 0.13 245);
+  --acc-blue-50: oklch(0.55 0.13 245 / 0.08);
+  --acc-blue-30: oklch(0.55 0.13 245 / 0.18);
+  --acc-green:    oklch(0.55 0.13 155);
+  --acc-green-50: oklch(0.55 0.13 155 / 0.08);
+  --acc-green-30: oklch(0.55 0.13 155 / 0.18);
+  --acc-amber:    oklch(0.68 0.14 75);
+  --acc-amber-50: oklch(0.68 0.14 75 / 0.10);
+  --acc-amber-30: oklch(0.68 0.14 75 / 0.22);
+  --acc-red:    oklch(0.55 0.18 25);
+  --acc-red-50: oklch(0.55 0.18 25 / 0.08);
+  --acc-red-30: oklch(0.55 0.18 25 / 0.20);
+  --p-floor:   oklch(0.55 0.04 250);
+  --p-warmup:  oklch(0.55 0.13 245);
+  --p-drop:    oklch(0.55 0.10 195);
+  --p-settle:  oklch(0.55 0.08 290);
+  --p-restore: oklch(0.62 0.02 250);
+  --p-floor-bg:   oklch(0.55 0.04 250 / 0.06);
+  --p-warmup-bg:  oklch(0.55 0.13 245 / 0.07);
+  --p-drop-bg:    oklch(0.55 0.10 195 / 0.07);
+  --p-settle-bg:  oklch(0.55 0.08 290 / 0.06);
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "Inter", sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, "IBM Plex Mono", Menlo, Consolas, monospace;
+  --r-2: 6px; --r-3: 8px;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; background: var(--canvas); color: var(--ink-1);
+             font-family: var(--font-sans); font-size: 14px; line-height: 1.5;
+             -webkit-font-smoothing: antialiased; }
+.t-display { font-weight: 600; font-size: 22px; letter-spacing: -0.01em; color: var(--ink-1); margin: 0; }
+.t-title { font-weight: 600; font-size: 15px; color: var(--ink-1); margin: 0; }
+.t-eyebrow { font-family: var(--font-mono); font-weight: 500; font-size: 10.5px;
+             letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-3); margin: 0; }
+.t-meta { font-size: 12px; color: var(--ink-3); }
+.t-mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.num { font-family: var(--font-mono); font-variant-numeric: tabular-nums;
+       font-weight: 500; color: var(--ink-1); }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-3); }
+.card-pad { padding: 24px; }
+.card-pad-sm { padding: 16px; }
+.hstack { display: flex; align-items: center; }
+.vstack { display: flex; flex-direction: column; }
+.gap-1 { gap: 4px; } .gap-2 { gap: 8px; } .gap-3 { gap: 12px; }
+.gap-4 { gap: 16px; } .gap-5 { gap: 24px; }
+.spread { justify-content: space-between; }
+.pill { display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px;
+        border-radius: 999px; font-family: var(--font-mono); font-size: 10.5px;
+        font-weight: 500; letter-spacing: 0.02em; border: 1px solid transparent; white-space: nowrap; }
+.pill .dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.pill-ok    { color: var(--acc-green); background: var(--acc-green-50); border-color: var(--acc-green-30); }
+.pill-warn  { color: var(--acc-amber); background: var(--acc-amber-50); border-color: var(--acc-amber-30); }
+.pill-err   { color: var(--acc-red);   background: var(--acc-red-50);   border-color: var(--acc-red-30); }
+.pill-info  { color: var(--acc-blue);  background: var(--acc-blue-50);  border-color: var(--acc-blue-30); }
+.pill-neutral { color: var(--ink-2); background: var(--surface-sunk); border-color: var(--line); }
+.tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
+.tbl th { text-align: left; font-weight: 500; color: var(--ink-3); font-size: 11px;
+          letter-spacing: 0.04em; text-transform: uppercase;
+          padding: 8px 12px; border-bottom: 1px solid var(--line); }
+.tbl td { padding: 12px; border-bottom: 1px solid var(--line-faint);
+          color: var(--ink-1); vertical-align: middle; }
+.tbl tr:last-child td { border-bottom: none; }
+.tbl tr:hover td { background: var(--surface-2); }
+.tbl .tnum { font-variant-numeric: tabular-nums; font-family: var(--font-mono); }
+.phase-chip { display: inline-flex; align-items: center; gap: 6px;
+              font-family: var(--font-mono); font-size: 11px; font-weight: 500; }
+.phase-chip .swatch { width: 8px; height: 8px; border-radius: 2px; }
+.phase-floor { color: var(--p-floor); } .phase-floor .swatch { background: var(--p-floor); }
+.phase-warmup { color: var(--p-warmup); } .phase-warmup .swatch { background: var(--p-warmup); }
+.phase-drop { color: var(--p-drop); } .phase-drop .swatch { background: var(--p-drop); }
+.phase-settle { color: var(--p-settle); } .phase-settle .swatch { background: var(--p-settle); }
+.phase-restore { color: var(--p-restore); } .phase-restore .swatch { background: var(--p-restore); }
+.page { max-width: 1320px; margin: 0 auto; padding: 32px 32px 64px; }
+.sweep-headline {
+  display: grid; grid-template-columns: repeat(5, 1fr); gap: 0;
+  border: 1px solid var(--line); border-radius: var(--r-3);
+  background: var(--surface); overflow: hidden; margin-bottom: 24px;
+}
+.sweep-stat { padding: 18px 20px; border-right: 1px solid var(--line); }
+.sweep-stat:last-child { border-right: none; }
+.tabs { display: flex; gap: 4px; margin-bottom: 16px; border-bottom: 1px solid var(--line); }
+.tab-btn { background: transparent; border: none; padding: 10px 16px;
+           font-size: 13px; font-weight: 500; color: var(--ink-3); cursor: pointer;
+           border-bottom: 2px solid transparent; margin-bottom: -1px; font-family: inherit; }
+.tab-btn.active { color: var(--ink-1); border-bottom-color: var(--acc-blue); }
+.section-head { display: flex; justify-content: space-between; align-items: flex-end; margin-bottom: 12px; }
+.sm-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; }
+.sm-card { background: var(--surface); border: 1px solid var(--line);
+           border-radius: var(--r-2); padding: 10px; cursor: pointer;
+           text-align: left; font-family: inherit; min-width: 0; outline: none; }
+.sm-card:hover { background: var(--surface-2); }
+.sm-card.selected { border-color: var(--acc-blue); outline: 1px solid var(--acc-blue); outline-offset: 1px; }
+.collapse-btn { width: 100%; padding: 14px 20px; border: none; background: transparent;
+                cursor: pointer; display: flex; justify-content: space-between; align-items: center;
+                font-family: var(--font-sans); }
+.collapse-btn .chev { transition: transform 0.15s; }
+.collapse-btn.open .chev { transform: rotate(90deg); }
+.meta-grid { padding: 20px; display: grid; grid-template-columns: repeat(2, 1fr);
+             gap: 8px 32px; border-top: 1px solid var(--line); }
+.meta-row { display: flex; justify-content: space-between;
+            border-bottom: 1px solid var(--line-faint); padding-bottom: 6px; }
+@media print { body { background: white; } .page { padding: 0; max-width: none; } }
+</style>
+</head>
+<body>
+<div class="page">
+  <header id="page-header"></header>
+  <div id="headline-strip"></div>
+  <div id="tabs"></div>
+  <div id="tab-content"></div>
+  <div id="meta-section" style="margin-top: 24px;"></div>
+  <footer id="footer" style="margin-top: 40px; padding-top: 16px; border-top: 1px solid var(--line);
+                              color: var(--ink-4); font-size: 11.5px; font-family: var(--font-mono);"></footer>
+</div>
+<script type="application/json" id="run-data">{{RUN_DATA_JSON}}</script>
+<script>
+(function() {
+  const D = JSON.parse(document.getElementById('run-data').textContent);
+  const runs = D.runs || [];
+  const axes = D.axes || [];
+  const shape = D.shape || (axes.length && axes[0].values && axes[0].values.length > 1 ? "param" : "repeated");
+  const primaryAxis = axes[0] || null;
+  const paramKey = primaryAxis ? primaryAxis.name.replace(/^acu_/, "") : null;
+
+  const PHASE_META = {
+    LAZY_FLOOR:   { label: "FLOOR",   color: "var(--p-floor)",   bg: "var(--p-floor-bg)",   className: "phase-floor" },
+    LAZY_WARMUP:  { label: "WARMUP",  color: "var(--p-warmup)",  bg: "var(--p-warmup-bg)",  className: "phase-warmup" },
+    LAZY_DROP:    { label: "DROP",    color: "var(--p-drop)",    bg: "var(--p-drop-bg)",    className: "phase-drop" },
+    LAZY_SETTLE:  { label: "SETTLE",  color: "var(--p-settle)",  bg: "var(--p-settle-bg)",  className: "phase-settle" },
+    LAZY_RESTORE: { label: "RESTORE", color: "var(--p-restore)", bg: "transparent",         className: "phase-restore" },
+  };
+
+  function fmtSec(s) {
+    if (s == null || isNaN(s)) return "—";
+    if (s < 60) return s + "s";
+    const m = Math.floor(s / 60);
+    const r = s % 60;
+    return r === 0 ? m + "m" : m + "m " + String(r).padStart(2, "0") + "s";
+  }
+  function fmtNum(v, d) { d = d == null ? 0 : d; return v == null ? "—" : Number(v).toFixed(d); }
+  function esc(s) { return String(s == null ? "" : s).replace(/[<>&"]/g, c => ({"<":"&lt;",">":"&gt;","&":"&amp;",'"':"&quot;"})[c]); }
+  function niceTicks(min, max, count) {
+    count = count || 5;
+    const range = max - min;
+    if (range <= 0) return [min];
+    const rough = range / count;
+    const pow = Math.pow(10, Math.floor(Math.log10(rough)));
+    const norm = rough / pow;
+    let step = norm < 1.5 ? 1 * pow : norm < 3 ? 2 * pow : norm < 7 ? 5 * pow : 10 * pow;
+    const start = Math.ceil(min / step) * step;
+    const ticks = [];
+    for (let v = start; v <= max + step * 0.001; v += step) ticks.push(Math.round(v / step) * step);
+    return ticks;
+  }
+  function groupByPhase(traj) {
+    const groups = [];
+    let cur = null;
+    for (const row of traj) {
+      if (!cur || cur.phase !== row.phase) {
+        cur = { phase: row.phase, start: row.elapsed_s, end: row.elapsed_s, rows: [] };
+        groups.push(cur);
+      }
+      cur.end = row.elapsed_s;
+      cur.rows.push(row);
+    }
+    return groups;
+  }
+
+  // ---------- Header ----------
+  function renderHeader() {
+    const total = runs.length;
+    const failed = runs.filter(r => !(r.headline && r.headline.all_converged)).length;
+    const converged = total - failed;
+    const pillCls = failed === 0 ? "pill-ok" : "pill-warn";
+    const startedFmt = (D.started_at || "").replace("T", " ").replace(/\..*Z$/, " UTC").replace("Z", " UTC");
+    const finishedFmt = (D.finished_at || "").replace("T", " ").replace(/\..*Z$/, " UTC").replace("Z", " UTC");
+    const timeRange = D.started_at && D.finished_at
+      ? esc(startedFmt) + " → " + esc(finishedFmt) : "";
+    document.getElementById('page-header').innerHTML = `
+      <div class="hstack spread" style="align-items: flex-start; margin-bottom: 28px;">
+        <div class="vstack gap-2">
+          <div class="hstack gap-3">
+            <div style="
+              width: 28px; height: 28px; border-radius: 6px;
+              background: linear-gradient(135deg, var(--acc-blue) 0%, var(--p-settle) 100%);
+              display: flex; align-items: center; justify-content: center;
+              color: white; font-family: var(--font-mono); font-weight: 600; font-size: 13px; letter-spacing: -0.04em;">L</div>
+            <span class="t-eyebrow">lazy-acu-adjustment · sweep report</span>
+          </div>
+          <h1 class="t-display">${esc(D.label || D.sweep_id || "lazy-sweep")}</h1>
+          <div class="hstack gap-4" style="color: var(--ink-3); font-size: 13px;">
+            ${D.cluster_id ? '<span class="t-mono" style="color: var(--ink-2);">' + esc(D.cluster_id) + '</span>' : ''}
+            <span style="color: var(--ink-5);">·</span>
+            <span class="t-mono">${total} runs</span>
+            ${timeRange ? '<span style="color: var(--ink-5);">·</span><span class="t-mono">' + timeRange + '</span>' : ''}
+          </div>
+        </div>
+        <div class="hstack gap-2">
+          <span class="pill ${pillCls}"><span class="dot"></span>${converged}/${total} CONVERGED</span>
+        </div>
+      </div>`;
+  }
+
+  // ---------- Headline strip ----------
+  function renderHeadline() {
+    const warmedTimes = runs.filter(r => r.headline && r.headline.all_converged)
+                            .map(r => r.headline.t_to_warmed)
+                            .sort((a, b) => a - b);
+    const median = warmedTimes.length ? warmedTimes[Math.floor(warmedTimes.length / 2)] : 0;
+    const p95 = warmedTimes.length ? warmedTimes[Math.min(warmedTimes.length - 1, Math.floor(warmedTimes.length * 0.95))] : 0;
+    const fastest = warmedTimes[0] || 0;
+    const slowest = warmedTimes[warmedTimes.length - 1] || 0;
+    const total = runs.length;
+    const failed = runs.filter(r => !(r.headline && r.headline.all_converged)).length;
+
+    function cell(opts) {
+      const c = opts.accent === "ok" ? "var(--acc-green)"
+              : opts.accent === "warn" ? "var(--acc-amber)"
+              : opts.accent === "err" ? "var(--acc-red)"
+              : "var(--ink-1)";
+      return `<div class="sweep-stat">
+        <div class="vstack gap-1">
+          <span class="t-eyebrow">${esc(opts.label)}</span>
+          <div class="num" style="font-size: ${opts.big ? 32 : 24}px; letter-spacing: -0.02em;
+                                  font-weight: 500; color: ${c}; margin-top: 4px; line-height: 1.05;">${esc(opts.value)}</div>
+          <span style="font-size: 11px; color: var(--ink-3); margin-top: 2px;">${esc(opts.sub || "")}</span>
+        </div></div>`;
+    }
+    document.getElementById('headline-strip').innerHTML = `
+      <div class="sweep-headline">
+        ${cell({ label: "runs", value: String(total),
+                  sub: failed ? failed + " failed" : "all converged",
+                  accent: failed ? "warn" : "ok" })}
+        ${cell({ label: "t_to_warmed · median", value: fmtSec(median), sub: "across converged runs", big: true })}
+        ${cell({ label: "t_to_warmed · p95", value: fmtSec(p95), sub: "upper-tail" })}
+        ${cell({ label: "fastest", value: fmtSec(fastest), sub: "best case" })}
+        ${cell({ label: "slowest", value: fmtSec(slowest), sub: "worst converged" })}
+      </div>`;
+  }
+
+  // ---------- Tabs ----------
+  let activeTab = "scatter";
+  function renderTabs() {
+    const tabs = [
+      { id: "scatter",   label: shape === "repeated" ? "Distribution" : "Parameter scan" },
+      { id: "multiples", label: "Small multiples" },
+      { id: "ranked",    label: "Ranked table" },
+    ];
+    let html = '<div class="tabs">';
+    for (const t of tabs) {
+      html += '<button class="tab-btn ' + (activeTab === t.id ? "active" : "") +
+              '" data-tab="' + t.id + '">' + esc(t.label) + '</button>';
+    }
+    html += '</div>';
+    document.getElementById('tabs').innerHTML = html;
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => { activeTab = btn.dataset.tab; renderTabs(); renderTabContent(); });
+    });
+  }
+
+  function renderTabContent() {
+    const host = document.getElementById('tab-content');
+    host.innerHTML = '';
+    if (activeTab === "scatter") {
+      if (shape === "repeated") renderVariance(host);
+      else renderParamScatter(host);
+    } else if (activeTab === "multiples") renderSmallMultiples(host);
+    else if (activeTab === "ranked") renderRankedTable(host);
+  }
+
+  // ---------- Parameter scatter ----------
+  function renderParamScatter(host) {
+    if (!primaryAxis) {
+      host.innerHTML = '<div class="card card-pad"><span class="t-meta">No primary axis defined.</span></div>';
+      return;
+    }
+    const W = 900, H = 340;
+    const M = { top: 24, right: 24, bottom: 48, left: 56 };
+    const innerW = W - M.left - M.right;
+    const innerH = H - M.top - M.bottom;
+    const points = runs.map(r => ({
+      x: r.params ? (r.params[paramKey] != null ? r.params[paramKey] : r.params[primaryAxis.name]) : null,
+      y: r.headline ? r.headline.t_to_warmed : null,
+      converged: r.headline && r.headline.all_converged,
+      label: r.label, run_id: r.run_id,
+    })).filter(p => p.x != null && p.y != null);
+
+    if (points.length === 0) {
+      host.innerHTML = '<div class="card card-pad"><span class="t-meta">No runs to plot.</span></div>';
+      return;
+    }
+    const xValues = points.map(p => Number(p.x));
+    const xMin = Math.min.apply(null, xValues);
+    const xMax = Math.max.apply(null, xValues);
+    const xLog = v => Math.log2(v);
+    const xRange = xLog(xMax) - xLog(xMin);
+    const xScale = v => xRange === 0 ? M.left + innerW / 2
+      : M.left + ((xLog(v) - xLog(xMin)) / xRange) * innerW;
+    const yMax = Math.ceil(Math.max.apply(null, points.map(p => p.y)) * 1.1);
+    const yMin = 0;
+    const yScale = v => M.top + innerH - ((v - yMin) / (yMax - yMin || 1)) * innerH;
+    const yTicks = niceTicks(yMin, yMax, 5);
+
+    let slope = 0, intercept = 0;
+    if (points.length > 1 && xRange > 0) {
+      const meanX = points.reduce((s, p) => s + xLog(p.x), 0) / points.length;
+      const meanY = points.reduce((s, p) => s + p.y, 0) / points.length;
+      const num = points.reduce((s, p) => s + (xLog(p.x) - meanX) * (p.y - meanY), 0);
+      const den = points.reduce((s, p) => s + Math.pow(xLog(p.x) - meanX, 2), 0);
+      slope = den === 0 ? 0 : num / den;
+      intercept = meanY - slope * meanX;
+    }
+    const trendY = v => intercept + slope * xLog(v);
+
+    let svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="xMidYMid meet" ' +
+              'style="width: 100%; height: ' + H + 'px; display: block;">';
+    for (const t of yTicks) {
+      svg += '<line x1="' + M.left + '" x2="' + (W - M.right) + '" y1="' + yScale(t) +
+             '" y2="' + yScale(t) + '" stroke="var(--line-faint)" stroke-width="1" />';
+    }
+    svg += '<line x1="' + M.left + '" x2="' + (W - M.right) + '" y1="' + (M.top + innerH) +
+           '" y2="' + (M.top + innerH) + '" stroke="var(--line-strong)" />';
+    svg += '<line x1="' + M.left + '" x2="' + M.left + '" y1="' + M.top +
+           '" y2="' + (M.top + innerH) + '" stroke="var(--line-strong)" />';
+    for (const t of yTicks) {
+      svg += '<text x="' + (M.left - 8) + '" y="' + (yScale(t) + 3.5) + '" text-anchor="end" ' +
+             'font-size="11" font-family="var(--font-mono)" fill="var(--ink-3)">' + fmtSec(t) + '</text>';
+    }
+    svg += '<text x="' + (M.left - 36) + '" y="' + (M.top - 8) + '" font-size="10.5" ' +
+           'fill="var(--ink-3)" font-family="var(--font-mono)" letter-spacing="0.04em">T_TO_WARMED</text>';
+    for (const v of xValues) {
+      svg += '<line x1="' + xScale(v) + '" x2="' + xScale(v) + '" y1="' + (M.top + innerH) +
+             '" y2="' + (M.top + innerH + 4) + '" stroke="var(--ink-4)" />';
+      svg += '<text x="' + xScale(v) + '" y="' + (M.top + innerH + 18) + '" text-anchor="middle" ' +
+             'font-size="11" font-family="var(--font-mono)" fill="var(--ink-3)">' + esc(v) + '</text>';
+    }
+    svg += '<text x="' + (W / 2) + '" y="' + (H - 8) + '" text-anchor="middle" font-size="10.5" ' +
+           'fill="var(--ink-3)" font-family="var(--font-mono)" letter-spacing="0.04em">' +
+           esc(primaryAxis.name.toUpperCase()) + ' (LOG)</text>';
+    if (points.length > 1 && xRange > 0) {
+      svg += '<line x1="' + xScale(xMin) + '" x2="' + xScale(xMax) + '" y1="' + yScale(trendY(xMin)) +
+             '" y2="' + yScale(trendY(xMax)) + '" stroke="var(--ink-4)" stroke-width="1.2" stroke-dasharray="4 3" />';
+      svg += '<text x="' + (xScale(xMax) - 6) + '" y="' + (yScale(trendY(xMax)) - 6) + '" text-anchor="end" ' +
+             'font-size="10" font-family="var(--font-mono)" fill="var(--ink-3)">' +
+             'log-linear fit · slope ' + slope.toFixed(1) + 's/doubling</text>';
+    }
+    for (const p of points) {
+      const c = p.converged ? "var(--acc-blue)" : "var(--acc-red)";
+      svg += '<circle cx="' + xScale(p.x) + '" cy="' + yScale(p.y) + '" r="6" ' +
+             'fill="' + c + '" fill-opacity="0.18" stroke="' + c + '" stroke-width="1.6" />';
+      svg += '<text x="' + xScale(p.x) + '" y="' + (yScale(p.y) - 12) + '" text-anchor="middle" ' +
+             'font-size="11" font-family="var(--font-mono)" fill="' + (p.converged ? "var(--ink-1)" : "var(--acc-red)") +
+             '" font-weight="500">' + fmtSec(p.y) + '</text>';
+    }
+    svg += '</svg>';
+    host.innerHTML = `
+      <div class="section-head">
+        <div class="vstack gap-1">
+          <span class="t-eyebrow">PARAMETER SCAN</span>
+          <span class="t-title">${esc(primaryAxis.name)} → t_to_warmed</span>
+        </div>
+        <span class="t-meta t-mono">log scale on x · linear on y</span>
+      </div>
+      <div class="card card-pad">${svg}</div>`;
+  }
+
+  // ---------- Variance panel ----------
+  function renderVariance(host) {
+    const values = runs.map(r => r.headline ? r.headline.t_to_warmed : null)
+                       .filter(v => v != null).sort((a, b) => a - b);
+    if (values.length === 0) {
+      host.innerHTML = '<div class="card card-pad"><span class="t-meta">No converged runs.</span></div>';
+      return;
+    }
+    const n = values.length;
+    const mean = values.reduce((s, v) => s + v, 0) / n;
+    const median = n % 2 ? values[(n-1)/2] : (values[n/2-1] + values[n/2]) / 2;
+    const p95 = values[Math.min(n-1, Math.floor(n * 0.95))];
+    const min = values[0], max = values[n-1];
+    const stddev = Math.sqrt(values.reduce((s, v) => s + Math.pow(v - mean, 2), 0) / n);
+
+    const W = 900, H = 130;
+    const M = { left: 56, right: 24, top: 36, bottom: 36 };
+    const innerW = W - M.left - M.right;
+    const xMin = 0, xMax = Math.max(1, Math.ceil(max * 1.1));
+    const xScale = v => M.left + ((v - xMin) / (xMax - xMin)) * innerW;
+    const xTicks = niceTicks(xMin, xMax, 6);
+    const cy = M.top + 24;
+
+    function stat(label, value) {
+      return '<div class="vstack" style="align-items: flex-start;">' +
+             '<span style="font-size: 10px; color: var(--ink-3); letter-spacing: 0.06em; text-transform: uppercase;">' +
+             esc(label) + '</span>' +
+             '<span style="font-size: 13px; color: var(--ink-1); font-weight: 600;">' + esc(value) + '</span></div>';
+    }
+
+    let svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="xMidYMid meet" ' +
+              'style="width: 100%; height: ' + H + 'px; display: block;">';
+    svg += '<line x1="' + M.left + '" x2="' + (W - M.right) + '" y1="' + (cy + 36) +
+           '" y2="' + (cy + 36) + '" stroke="var(--line-strong)" />';
+    for (const t of xTicks) {
+      svg += '<line x1="' + xScale(t) + '" x2="' + xScale(t) + '" y1="' + (cy + 36) +
+             '" y2="' + (cy + 40) + '" stroke="var(--ink-4)" />';
+      svg += '<text x="' + xScale(t) + '" y="' + (cy + 54) + '" text-anchor="middle" ' +
+             'font-size="11" font-family="var(--font-mono)" fill="var(--ink-3)">' + fmtSec(t) + '</text>';
+    }
+    svg += '<line x1="' + xScale(min) + '" x2="' + xScale(p95) + '" y1="' + cy + '" y2="' + cy +
+           '" stroke="var(--acc-blue-30)" stroke-width="2" />';
+    svg += '<line x1="' + xScale(min) + '" x2="' + xScale(min) + '" y1="' + (cy - 6) + '" y2="' + (cy + 6) +
+           '" stroke="var(--acc-blue)" stroke-width="1.5" />';
+    svg += '<line x1="' + xScale(p95) + '" x2="' + xScale(p95) + '" y1="' + (cy - 6) + '" y2="' + (cy + 6) +
+           '" stroke="var(--acc-blue)" stroke-width="1.5" />';
+    runs.forEach((r, i) => {
+      const v = r.headline ? r.headline.t_to_warmed : null;
+      if (v == null) return;
+      const jy = cy + (((i % 5) - 2) * 4);
+      svg += '<circle cx="' + xScale(v) + '" cy="' + jy + '" r="4.5" ' +
+             'fill="var(--acc-blue)" fill-opacity="0.7" stroke="var(--surface)" stroke-width="1" />';
+    });
+    svg += '<line x1="' + xScale(median) + '" x2="' + xScale(median) + '" y1="' + (cy - 22) +
+           '" y2="' + (cy + 22) + '" stroke="var(--ink-1)" stroke-width="2" />';
+    svg += '<text x="' + xScale(median) + '" y="' + (cy - 28) + '" text-anchor="middle" ' +
+           'font-size="10.5" font-family="var(--font-mono)" font-weight="600" fill="var(--ink-1)">' +
+           'median ' + fmtSec(Math.round(median)) + '</text>';
+    svg += '<text x="' + xScale(mean) + '" y="' + (cy + 36) + '" text-anchor="middle" ' +
+           'font-size="9.5" font-family="var(--font-mono)" fill="var(--ink-3)">μ</text>';
+    svg += '</svg>';
+
+    host.innerHTML = `
+      <div class="card card-pad">
+        <div class="hstack spread" style="margin-bottom: 16px;">
+          <div class="vstack gap-1">
+            <span class="t-eyebrow">DISTRIBUTION · t_to_warmed</span>
+            <span class="t-title">${n} runs · same params</span>
+          </div>
+          <div class="hstack gap-5" style="font-family: var(--font-mono); font-size: 12px;">
+            ${stat("median", fmtSec(Math.round(median)))}
+            ${stat("mean", fmtSec(Math.round(mean)))}
+            ${stat("p95", fmtSec(Math.round(p95)))}
+            ${stat("σ", fmtNum(stddev, 1) + "s")}
+            ${stat("min/max", fmtSec(min) + " / " + fmtSec(max))}
+          </div>
+        </div>
+        ${svg}
+      </div>`;
+  }
+
+  // ---------- Small multiples ----------
+  let selectedRunId = null;
+  function renderSmallMultiples(host) {
+    let cardsHtml = '';
+    for (const run of runs) {
+      const isFail = !(run.headline && run.headline.all_converged);
+      const paramVal = run.params ? (run.params[paramKey] != null ? run.params[paramKey] : run.params[primaryAxis ? primaryAxis.name : ""]) : null;
+      const paramHtml = paramKey ? esc(paramKey) + "=" + esc(paramVal) : esc(run.label || run.run_id);
+      const failPill = isFail
+        ? '<span class="pill pill-err" style="font-size: 9px; padding: 1px 5px;"><span class="dot"></span>FAIL</span>'
+        : '<span class="t-mono" style="font-size: 10.5px; color: var(--ink-3);">' + esc(run.run_id) + '</span>';
+      const t = run.headline ? fmtSec(run.headline.t_to_warmed) : "—";
+      cardsHtml += '<button class="sm-card ' + (selectedRunId === run.run_id ? "selected" : "") +
+                   '" data-runid="' + esc(run.run_id) + '">' +
+                   '<div class="hstack spread" style="margin-bottom: 4px;">' +
+                   '<span class="t-mono" style="font-size: 11px; font-weight: 600; color: var(--ink-1);">' + paramHtml + '</span>' +
+                   failPill + '</div>' +
+                   sparklineSvg(run.trajectory || [], 170, 42) +
+                   '<div class="hstack spread" style="margin-top: 4px; font-size: 10.5px;">' +
+                   '<span style="color: var(--ink-3); font-family: var(--font-mono);">t_warmed</span>' +
+                   '<span class="t-mono" style="color: ' + (isFail ? "var(--acc-red)" : "var(--ink-1)") + '; font-weight: 600;">' +
+                   t + '</span></div></button>';
+    }
+    host.innerHTML = `
+      <div class="section-head">
+        <div class="vstack gap-1">
+          <span class="t-eyebrow">PER-RUN TRACES</span>
+          <span class="t-title">${runs.length} ACU trajectories</span>
+        </div>
+        <span class="t-meta">Click a card to inspect</span>
+      </div>
+      <div class="sm-grid" id="sm-grid">${cardsHtml}</div>
+      <div id="sm-drawer-host"></div>`;
+    host.querySelectorAll('.sm-card').forEach(card => {
+      card.addEventListener('click', () => {
+        selectedRunId = selectedRunId === card.dataset.runid ? null : card.dataset.runid;
+        renderSmallMultiples(host);
+      });
+    });
+    if (selectedRunId) {
+      const run = runs.find(r => r.run_id === selectedRunId);
+      if (run) renderDrawer(document.getElementById('sm-drawer-host'), run);
+    }
+  }
+
+  function renderDrawer(host, run) {
+    const isFail = !(run.headline && run.headline.all_converged);
+    const paramVal = run.params ? (run.params[paramKey] != null ? run.params[paramKey] : run.params[primaryAxis ? primaryAxis.name : ""]) : null;
+    function drawerStat(label, value, opts) {
+      opts = opts || {};
+      const c = opts.accent === "ok" ? "var(--acc-green)"
+              : opts.accent === "err" ? "var(--acc-red)"
+              : "var(--ink-1)";
+      return '<div class="vstack gap-1">' +
+             '<span class="t-eyebrow">' + esc(label) + '</span>' +
+             '<div class="num" style="font-size: ' + (opts.primary ? 28 : 20) + 'px; ' +
+             'letter-spacing: -0.02em; color: ' + c + '; font-weight: 500; line-height: 1.05; margin-top: 4px;">' +
+             esc(value) + '</div></div>';
+    }
+    let phaseRows = '';
+    for (const p of (run.phases || [])) {
+      const meta = PHASE_META[p.phase] || PHASE_META.LAZY_FLOOR;
+      const wall = p.phase === "LAZY_RESTORE" ? "—" : fmtSec(p.wall_clock_s);
+      const finalAcu = p.final_acu == null ? "—" : Number(p.final_acu).toFixed(2);
+      const status = p.phase === "LAZY_RESTORE"
+        ? '<span class="pill pill-neutral"><span class="dot"></span>RESTORED</span>'
+        : p.converged
+          ? '<span class="pill pill-ok"><span class="dot"></span>OK</span>'
+          : '<span class="pill pill-err"><span class="dot"></span>NOT CONVERGED</span>';
+      phaseRows += '<tr><td style="padding-left: 16px;"><span class="phase-chip ' + meta.className +
+                   '"><span class="swatch"></span>' + meta.label + '</span></td>' +
+                   '<td class="tnum">[' + p.band_min + ', ' + p.band_max + ']</td>' +
+                   '<td class="tnum">' + wall + '</td>' +
+                   '<td class="tnum">' + finalAcu + '</td>' +
+                   '<td style="padding-right: 16px;">' + status + '</td></tr>';
+    }
+    host.innerHTML = `
+      <div style="margin-top: 16px;">
+        <div class="card" style="overflow: hidden;">
+          <div class="hstack spread" style="padding: 14px 20px; border-bottom: 1px solid var(--line); background: var(--surface-2);">
+            <div class="hstack gap-3">
+              <span class="t-eyebrow">SELECTED · ${esc(run.run_id)}</span>
+              ${paramKey ? '<span class="t-mono" style="font-size: 13px; font-weight: 600;">' + esc(paramKey) + '=' + esc(paramVal) + '</span>' : ''}
+              ${isFail ? '<span class="pill pill-err"><span class="dot"></span>TIMEOUT</span>' : ''}
+            </div>
+            <button id="drawer-close" style="background: transparent; border: 1px solid var(--line);
+                    border-radius: 4px; padding: 4px 10px; font-size: 12px; color: var(--ink-2); cursor: pointer;">Close</button>
+          </div>
+          <div style="padding: 20px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 24px;">
+            ${drawerStat("t_to_warmed", fmtSec(run.headline.t_to_warmed), { accent: isFail ? "err" : "ok", primary: true })}
+            ${drawerStat("t_to_floor", fmtSec(run.headline.t_to_floor))}
+            ${drawerStat("t_to_drop", fmtSec(run.headline.t_to_drop))}
+            ${drawerStat("settle_drift", "±" + (run.headline.settle_drift != null ? Number(run.headline.settle_drift).toFixed(2) : "0.00"))}
+          </div>
+          <div style="padding: 0 20px 20px;">
+            <div class="t-eyebrow" style="margin-bottom: 8px;">PHASES</div>
+            <table class="tbl" style="border: 1px solid var(--line); border-radius: 6px;">
+              <thead><tr>
+                <th style="padding-left: 16px;">Phase</th><th>Band</th>
+                <th>Wall-clock</th><th>Final ACU</th>
+                <th style="padding-right: 16px;">Status</th>
+              </tr></thead>
+              <tbody>${phaseRows}</tbody>
+            </table>
+            <div style="margin-top: 12px; font-size: 11.5px; color: var(--ink-3); font-family: var(--font-mono);">
+              Open this run's lazy-acu-report.html for the full ACU trace and DB metrics.
+            </div>
+          </div>
+        </div>
+      </div>`;
+    document.getElementById('drawer-close').addEventListener('click', () => {
+      selectedRunId = null;
+      renderSmallMultiples(document.getElementById('tab-content'));
+    });
+  }
+
+  // ---------- Sparkline ----------
+  function sparklineSvg(traj, w, h) {
+    if (!traj || traj.length === 0) return '<svg width="' + w + '" height="' + h + '"></svg>';
+    const M = { top: 2, right: 2, bottom: 2, left: 2 };
+    const innerW = w - M.left - M.right;
+    const innerH = h - M.top - M.bottom;
+    const xMax = traj[traj.length - 1].elapsed_s;
+    const values = traj.map(r => r.acu_observed).filter(v => v != null);
+    if (values.length === 0) return '<svg width="' + w + '" height="' + h + '"></svg>';
+    let yMin = Math.min.apply(null, values);
+    let yMax = Math.max.apply(null, values);
+    // Expand y-domain to include band_min so the min ACU line fits.
+    // band_max is intentionally NOT included — it's often range_max (256+)
+    // which would compress the trajectory into a tiny fraction.
+    const bandMins = traj.map(r => r.band_min).filter(v => v != null);
+    if (bandMins.length) yMin = Math.min(yMin, Math.min.apply(null, bandMins));
+    if (yMin === yMax) yMax = yMin + 1;
+    const yPad = (yMax - yMin) * 0.1;
+    yMin -= yPad; yMax += yPad;
+    const xScale = v => M.left + (v / xMax) * innerW;
+    const yScale = v => M.top + innerH - ((v - yMin) / (yMax - yMin)) * innerH;
+    const groups = groupByPhase(traj);
+    let svg = '<svg viewBox="0 0 ' + w + ' ' + h + '" preserveAspectRatio="none" ' +
+              'style="width: ' + w + 'px; height: ' + h + 'px; display: block;">';
+    for (const g of groups) {
+      if (g.phase === "LAZY_RESTORE") continue;
+      const meta = PHASE_META[g.phase];
+      svg += '<rect x="' + xScale(g.start) + '" y="' + M.top + '" ' +
+             'width="' + (xScale(g.end) - xScale(g.start)) + '" height="' + innerH +
+             '" fill="' + meta.bg + '" />';
+    }
+    // Build the observed-ACU path first.
+    let d = "";
+    let prev = false;
+    for (const r of traj) {
+      if (r.acu_observed == null) { prev = false; continue; }
+      d += (prev ? "L " : "M ") + xScale(r.elapsed_s).toFixed(2) + " " + yScale(r.acu_observed).toFixed(2) + " ";
+      prev = true;
+    }
+    svg += '<path d="' + d + '" fill="none" stroke="var(--acc-blue)" stroke-width="1.4" stroke-linejoin="round" />';
+
+    // Configured min/max drawn ON TOP of the observed line so they remain
+    // visible when ACU is pinned to the band edge. Min dashed-red, max
+    // solid amber (max only when within y-domain).
+    for (const g of groups) {
+      if (g.phase === "LAZY_RESTORE") continue;
+      const first = g.rows[0];
+      if (!first) continue;
+      const x0 = xScale(g.start);
+      const x1 = xScale(g.end);
+      if (first.band_min != null) {
+        const y = yScale(first.band_min);
+        svg += '<line x1="' + x0 + '" x2="' + x1 + '" y1="' + y + '" y2="' + y +
+               '" stroke="var(--acc-red)" stroke-width="0.9" stroke-dasharray="2 2" />';
+      }
+      if (first.band_max != null && first.band_max <= yMax) {
+        const y = yScale(first.band_max);
+        svg += '<line x1="' + x0 + '" x2="' + x1 + '" y1="' + y + '" y2="' + y +
+               '" stroke="var(--acc-amber)" stroke-width="0.8" stroke-opacity="0.7" />';
+      }
+    }
+    svg += '</svg>';
+    return svg;
+  }
+
+  // ---------- Ranked table ----------
+  function renderRankedTable(host) {
+    if (runs.length === 0) {
+      host.innerHTML = '<div class="card card-pad"><span class="t-meta">No runs.</span></div>';
+      return;
+    }
+    const sortBy = "t_to_warmed";
+    const sorted = runs.slice().sort((a, b) => (a.headline && a.headline[sortBy] || 0) - (b.headline && b.headline[sortBy] || 0));
+    const fastest = sorted[0].headline ? sorted[0].headline[sortBy] : 0;
+    const slowest = sorted[sorted.length - 1].headline ? sorted[sorted.length - 1].headline[sortBy] : 0;
+    const range = Math.max(1, slowest - fastest);
+    let rows = '';
+    sorted.forEach((r, i) => {
+      const v = r.headline ? r.headline[sortBy] : 0;
+      const ratio = (v - fastest) / range;
+      const allConv = r.headline && r.headline.all_converged;
+      const paramVal = r.params ? (r.params[paramKey] != null ? r.params[paramKey] : r.params[primaryAxis ? primaryAxis.name : ""]) : "—";
+      const tWarmedColor = allConv ? "var(--ink-1)" : "var(--acc-red)";
+      const bar = allConv
+        ? '<div style="flex: 1; height: 4px; background: var(--surface-sunk); border-radius: 2px; overflow: hidden;">' +
+          '<div style="width: ' + Math.max(4, ratio * 100) + '%; height: 100%; background: var(--acc-blue); opacity: 0.7;"></div></div>'
+        : '';
+      const status = allConv
+        ? '<span class="pill pill-ok"><span class="dot"></span>OK</span>'
+        : '<span class="pill pill-err"><span class="dot"></span>TIMEOUT</span>';
+      rows += '<tr><td style="padding-left: 20px; color: var(--ink-3); font-family: var(--font-mono); font-size: 12px;">' +
+              String(i + 1).padStart(2, "0") + '</td>' +
+              '<td class="tnum" style="color: var(--ink-2); font-size: 12px;">' + esc(r.run_id) + '</td>' +
+              '<td class="tnum" style="font-weight: 500;">' + esc(paramVal) + '</td>' +
+              '<td><div class="hstack gap-3" style="min-width: 180px;">' +
+              '<span class="tnum" style="font-weight: 600; color: ' + tWarmedColor + ';">' +
+              fmtSec(v) + '</span>' + bar + '</div></td>' +
+              '<td class="tnum" style="color: var(--ink-2);">' + fmtSec(r.headline ? r.headline.t_to_floor : null) + '</td>' +
+              '<td class="tnum" style="color: var(--ink-2);">' + fmtSec(r.headline ? r.headline.t_to_drop : null) + '</td>' +
+              '<td>' + sparklineSvg(r.trajectory || [], 120, 26) + '</td>' +
+              '<td style="padding-right: 20px;">' + status + '</td></tr>';
+    });
+    host.innerHTML = `
+      <div class="card" style="overflow: hidden;">
+        <div class="hstack spread" style="padding: 16px 20px 12px; border-bottom: 1px solid var(--line);">
+          <span class="t-title">All runs — ranked by ${sortBy}</span>
+          <span class="t-meta">${runs.length} runs</span>
+        </div>
+        <table class="tbl">
+          <thead>
+            <tr>
+              <th style="padding-left: 20px; width: 36px;">#</th>
+              <th>Run</th>
+              <th>${esc(paramKey || "param")}</th>
+              <th>t_to_warmed</th>
+              <th>t_to_floor</th>
+              <th>t_to_drop</th>
+              <th>Trace</th>
+              <th style="padding-right: 20px;">Status</th>
+            </tr>
+          </thead>
+          <tbody>${rows}</tbody>
+        </table>
+      </div>`;
+  }
+
+  // ---------- Sweep metadata (collapsible) ----------
+  function renderMeta() {
+    const rows = [
+      ["sweep_id", D.sweep_id],
+      ["cluster_id", D.cluster_id],
+      ["started_at", D.started_at],
+      ["finished_at", D.finished_at],
+      ["runs_total", runs.length],
+      ["runs_converged", runs.filter(r => r.headline && r.headline.all_converged).length],
+      ["axes", axes.map(a => a.name + "=[" + (a.values || []).join(",") + "]").join("; ") || "(none)"],
+      ["shape", shape],
+    ];
+    let body = '';
+    for (const [k, v] of rows) {
+      body += '<div class="meta-row"><span style="color: var(--ink-3); font-size: 12px;">' + esc(k) +
+              '</span><span class="t-mono" style="font-size: 12px; color: var(--ink-1);">' +
+              esc(v == null ? "—" : v) + '</span></div>';
+    }
+    const wrap = document.createElement('div');
+    wrap.className = 'card';
+    wrap.innerHTML = `
+      <button class="collapse-btn" id="meta-toggle">
+        <div class="hstack gap-3">
+          <svg class="chev" width="10" height="10" viewBox="0 0 10 10">
+            <path d="M3 1 L7 5 L3 9" stroke="var(--ink-3)" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          <span class="t-title" style="font-size: 13px;">Sweep metadata</span>
+        </div>
+        <span class="t-meta">${rows.length} fields</span>
+      </button>
+      <div class="meta-grid" id="meta-grid" style="display: none;">${body}</div>`;
+    document.getElementById('meta-section').appendChild(wrap);
+    const btn = document.getElementById('meta-toggle');
+    const grid = document.getElementById('meta-grid');
+    btn.addEventListener('click', () => {
+      const isOpen = btn.classList.toggle('open');
+      grid.style.display = isOpen ? 'grid' : 'none';
+    });
+  }
+
+  function renderFooter() {
+    const finishedFmt = (D.finished_at || "").replace("T", " ").replace(/\..*Z$/, " UTC").replace("Z", " UTC");
+    document.getElementById('footer').innerHTML =
+      '<div class="hstack spread"><span>lazy-acu-sweep · ' + esc(D.sweep_id || "") + '</span>' +
+      (finishedFmt ? '<span>generated ' + esc(finishedFmt) + '</span>' : '') + '</div>';
+  }
+
+  renderHeader();
+  renderHeadline();
+  renderTabs();
+  renderTabContent();
+  renderMeta();
+  renderFooter();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,10 @@
+# Cartesian sweep over drop-max to find the cap that gives the fastest scale-down.
+base:
+  acu-range-min: 1
+  acu-range-max: 256
+  acu-warmed: 128
+  settle-duration: 10m
+  phase-timeout: 60m
+matrix:
+  acu-drop-max: [1, 4, 8, 32]
+cooldown-between-runs: 60s

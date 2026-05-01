@@ -1,0 +1,11 @@
+target/
+dependency-reduced-pom.xml
+*.iml
+.idea/
+.vscode/
+.DS_Store
+results/
+samples/run-*/
+samples/sweep-*/
+samples/compare-*.html
+*.log
